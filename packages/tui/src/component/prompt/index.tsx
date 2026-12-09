@@ -84,9 +84,10 @@ import { useLocation } from "../../context/location"
 import { useArgs } from "../../context/args"
 import { Keymap, type KeymapCommand } from "../../context/keymap"
 import { useInteractivity } from "../../context/interactivity"
-import { abbreviateHome } from "../../runtime"
 import { Slot } from "../../plugin/render"
 import type { SessionInbox } from "@opencode/schema/session-inbox"
+import { displayLabel } from "@opencode/util/session-title-fallback"
+import { promptLocationLabel } from "../../util/path-format"
 import {
   deduplicatePromptImages,
   preserveMentionlessPromptAttachments,
@@ -96,7 +97,6 @@ import { DialogImagePreview } from "../dialog-image-preview"
 import { useDirectoryRecents } from "../../prompt/directory-recents"
 import { directoryRecentValue } from "../../prompt/directory-completion"
 import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
-import { truncateFilePath } from "../../ui/file-path"
 import { PromptMetadataRow } from "./metadata"
 import { limitLabel, useUsageLimits } from "../usage"
 
@@ -1810,19 +1810,18 @@ export function Prompt(props: PromptProps) {
     if (status() !== "idle") return
     return data.session.get(props.sessionID)?.location
   })
-  const locationLabel = createMemo(() => {
+  const location = createMemo(() => {
     const pending = pendingDirectory()
-    const location = pending ? { directory: pending } : footerLocation()
-    if (!location) return
-    const directory = abbreviateHome(location.directory, paths.home)
-    const branch = data.location.vcs.info(location)?.branch.current
-    return branch ? `${directory}:${branch}` : directory
+    const value = pending ? { directory: pending } : footerLocation()
+    if (!value) return
+    const session = props.sessionID ? data.session.get(props.sessionID) : undefined
+    return { title: session ? displayLabel(session) : undefined, directory: value.directory }
   })
   const [locationWidth, setLocationWidth] = createSignal(dimensions().width)
   const locationLabelDisplay = createMemo(() => {
-    const label = locationLabel()
-    if (!label) return
-    return truncateFilePath(label, locationWidth())
+    const value = location()
+    if (!value) return
+    return promptLocationLabel(value.title, value.directory, locationWidth())
   })
   const locationActions = useWorkingDirectoryActions({
     directory: () => footerLocation()?.directory,
