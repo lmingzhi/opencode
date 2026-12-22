@@ -1,4 +1,5 @@
 import { Locale } from "../util/locale"
+import { promptLocationLabel } from "../util/path-format"
 import { stringWidth } from "../util/string-width"
 
 type FooterAction = {
@@ -12,6 +13,7 @@ export type FooterStatuslineGroup = {
     | "spinner"
     | "status"
     | "escape"
+    | "location"
     | "queued"
     | "subagents"
     | "agent"
@@ -28,6 +30,7 @@ export function footerStatuslinePolicy(input: {
   mono?: boolean
   status?: { text: string; expanded?: string }
   escape?: FooterAction
+  location?: { title?: string; directory: string }
   work: Array<FooterAction & { id: "queued" | "subagents" }>
   model?: { name: string; variant?: string }
   agent?: string
@@ -66,6 +69,7 @@ export function footerStatuslinePolicy(input: {
       "spinner",
       "status",
       "escape",
+      "location",
       "queued",
       "subagents",
       "agent",
@@ -92,9 +96,20 @@ export function footerStatuslinePolicy(input: {
   // Required controls may wrap. Optional information never crowds that fallback.
   if (stringWidth(layout.text) > input.width || layout.text.includes("\n")) return layout
 
+  const locationStage = () => {
+    if (!input.location) return undefined
+    const base = place()
+    const baseWidth = stringWidth(base.text)
+    const separator = base.groups.length > 0 ? stringWidth(input.mono ? " - " : " \u00b7 ") : 0
+    const budget = Math.max(1, input.width - baseWidth - separator)
+    return group("location", promptLocationLabel(input.location.title, input.location.directory, budget), "text")
+  }
+
   // Each stage retains earlier information. Stop at the first non-fitting stage:
   // backfilling shorter, lower-priority groups would make resizing unstable.
+  const location = locationStage()
   const stages = [
+    ...(location ? [location] : []),
     ...input.work.map((item) => action(item.id, item)),
     ...(input.model ? [identity(8)] : []),
     ...(input.agent ? [group("agent", input.agent, "agent")] : []),

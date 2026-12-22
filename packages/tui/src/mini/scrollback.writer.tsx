@@ -18,6 +18,7 @@ import { RUN_THEME_FALLBACK, transparent, type RunTheme } from "./theme"
 import type { EntryLayout, RunEntryBody, ScrollbackOptions, StreamCommit, TurnSummary } from "./types"
 import { todoMarker } from "../util/todo"
 import { PatchDiff } from "../component/patch-diff"
+import { formatTurnSummary } from "./turn-summary"
 
 export function entryGroupKey(commit: StreamCommit): string | undefined {
   if (!commit.partID) {
@@ -363,15 +364,12 @@ export function spacerWriter(): ScrollbackWriter {
 }
 
 export function turnSummaryWriter(input: TurnSummary & { theme: RunTheme; mono?: boolean }) {
+  const text = formatTurnSummary(input, input.mono ? " - " : " · ")
   return createScrollbackWriter(
     () => (
       <box width="100%" height={1}>
         <text wrapMode="none" truncate>
-          <span style={{ fg: input.theme.block.text }}>{input.agent}</span>
-          <span style={{ fg: input.theme.block.muted }}>
-            {" "}
-            {input.mono ? "-" : "·"} {input.model} {input.mono ? "-" : "·"} {input.duration}
-          </span>
+          <span style={{ fg: input.theme.block.muted }}>{text}</span>
         </text>
       </box>
     ),

@@ -81,6 +81,7 @@ const EMPTY_BORDER = {
 
 type RunFooterViewProps = {
   directory: () => string
+  sessionTitle?: () => string | undefined
   findFiles: (query: string) => Promise<string[]>
   agents: () => RunAgent[]
   references: () => RunReference[]
@@ -479,6 +480,7 @@ export function RunFooterView(props: RunFooterViewProps) {
         expanded: footerDetails() && busy() && interruptLabel() ? `${interruptLabel()} interrupt` : undefined,
       },
       escape: shell() && !takeover() ? { key: "esc", label: "normal" } : undefined,
+      location: props.sessionTitle ? { title: props.sessionTitle(), directory: props.directory() } : undefined,
       work: contextHintCandidates(),
       model: info ? { name: info.model, variant: info.variant } : undefined,
       agent: agentStatus(),

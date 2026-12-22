@@ -12,6 +12,7 @@ import type {
 import { ClientError } from "@opencode/client/promise"
 import { Event } from "@opencode/schema/event"
 import { SessionMessage } from "@opencode/schema/session-message"
+import { SessionTurn } from "@opencode/util/session-turn"
 import { blockerStatus, pickBlockerView } from "./session-data"
 import { writeSessionOutput } from "./stream"
 import { createFragmentReconciler, fragmentRef, type FragmentReconciler } from "./stream-v2.fragment"
@@ -34,6 +35,7 @@ import type {
   RunPrompt,
   RunPromptPart,
   StreamCommit,
+  TurnMetrics,
 } from "./types"
 
 type Trace = {
@@ -76,7 +78,7 @@ export type SessionResizeReplayInput = {
 }
 
 export type SessionTransport = {
-  runPromptTurn(input: SessionTurnInput, admitted?: () => void): Promise<void>
+  runPromptTurn(input: SessionTurnInput, admitted?: () => void): Promise<TurnMetrics | undefined>
   admitPromptTurn(input: SessionTurnInput, delivery: RunDelivery): Promise<void>
   waitForIdle(): Promise<void>
   interruptActiveTurn(): Promise<void>
@@ -940,9 +942,11 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
 
   const settleSession = async (initial: OpenCodeClient) => {
     const client = await waitForSession(initial)
-    for (const message of await projectedMessages(client, controller.signal)) renderMessage(message, true)
+    const messages = await projectedMessages(client, controller.signal)
+    for (const message of messages) renderMessage(message, true)
     paintIdle(blockerStatus(state.view))
     await input.footer.idle()
+    return messages
   }
 
   const resolvePermissionSources = async (
@@ -1628,6 +1632,29 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
 
   // Prompt-shaped turns complete through the process-local idle fence. Live
   // lifecycle events remain presentation and best-effort outcome metadata.
+  const turnMetrics = (messages: SessionMessageInfo[]): TurnMetrics | undefined => {
+    let index = -1
+    for (let cursor = messages.length - 1; cursor >= 0; cursor--) {
+      if (messages[cursor]!.type === "assistant") {
+        index = cursor
+        break
+      }
+    }
+    if (index === -1) return undefined
+    const message = messages[index]!
+    if (message.type !== "assistant") return undefined
+    const legacy = SessionTurn.legacy(messages)
+    const tokensPerSecond = SessionTurn.tokensPerSecond(messages, message, { index, legacy })
+    const completed = message.time.completed
+    const interrupted = message.error?.message === "Step interrupted"
+    if (tokensPerSecond === undefined && completed === undefined && !interrupted) return undefined
+    return {
+      ...(tokensPerSecond !== undefined ? { tokensPerSecond } : {}),
+      ...(completed !== undefined ? { completed } : {}),
+      ...(interrupted ? { interrupted: true } : {}),
+    }
+  }
+
   const runTurnWait = async (
     next: SessionTurnInput,
     messageID: string,
@@ -1649,11 +1676,13 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
       void sdk.session.interrupt({ sessionID: input.sessionID, resume: true }).catch(() => {})
     }
     next.signal?.addEventListener("abort", interrupt, { once: true })
+    let metrics: TurnMetrics | undefined
     try {
       const admitted = await send()
       if (admitted) mergePending(admitted)
       onAdmitted?.()
-      await settleSession(client)
+      const messages = await settleSession(client)
+      metrics = turnMetrics(messages)
       if (active.terminalError && !active.failureRendered)
         write([
           {
@@ -1671,6 +1700,7 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
       next.signal?.removeEventListener("abort", interrupt)
       if (state.wait === active) state.wait = undefined
     }
+    return metrics
   }
 
   const performResizeReplay = async (attempt: Attempt, next: SessionResizeReplayInput) => {
@@ -1869,7 +1899,7 @@ export async function createSessionTransport(input: StreamInput): Promise<Sessio
       if (selected)
         await client.session.switchModel({ sessionID: input.sessionID, model: selected }, { signal: next.signal })
 
-      await runTurnWait(
+      return runTurnWait(
         next,
         messageID,
         client,

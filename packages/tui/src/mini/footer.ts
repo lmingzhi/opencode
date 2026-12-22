@@ -74,6 +74,7 @@ type CycleResult = {
 
 type RunFooterOptions = {
   directory: () => string
+  sessionTitle?: () => string | undefined
   findFiles: (query: string) => Promise<string[]>
   agents: RunAgent[]
   references: RunReference[]
@@ -209,7 +210,6 @@ export class RunFooter implements FooterApi {
   private interruptTimeout: NodeJS.Timeout | undefined
   private exitTimeout: NodeJS.Timeout | undefined
   private noticeTimeout: NodeJS.Timeout | undefined
-  private turnAgent: string | undefined
   private requestExitHandler: (() => boolean) | undefined
   private startup: Accessor<RunFooterOptions["startup"]>
   private setStartup: Setter<RunFooterOptions["startup"]>
@@ -330,6 +330,7 @@ export class RunFooter implements FooterApi {
           get children() {
             return createComponent(RunFooterView, {
               directory: options.directory,
+              sessionTitle: options.sessionTitle,
               state: footer.state,
               startup: footer.startup,
               view: footer.view,
@@ -451,17 +452,17 @@ export class RunFooter implements FooterApi {
 
     if (next.type === "turn.duration") {
       this.finishStartup()
-      const agent = this.turnAgent ?? this.currentAgent()
-      this.turnAgent = undefined
       if (this.miniSettings().turn_summary === "hide") return
       const current = this.currentModel()
       this.flush()
       this.flushing = this.flushing
         .then(() =>
           this.scrollback.writeTurnSummary({
-            agent,
             model: current ? modelInfo(this.providers(), current).model : this.state().model,
             duration: next.duration,
+            tokensPerSecond: next.tokensPerSecond,
+            completed: next.completed,
+            interrupted: next.interrupted,
           }),
         )
         .catch((error) => {
@@ -518,7 +519,6 @@ export class RunFooter implements FooterApi {
         patch.notice = ""
       }
       if (next.type === "turn.send") {
-        this.turnAgent = this.currentAgent()
         this.clearInterruptTimer()
         this.clearExitTimer()
       }

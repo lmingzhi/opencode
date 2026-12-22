@@ -188,10 +188,18 @@ export type FooterState = {
 // A partial update to FooterState. The footer merges this onto the current state.
 export type FooterPatch = Partial<FooterState>
 
+export type TurnMetrics = {
+  tokensPerSecond?: number
+  completed?: number
+  interrupted?: boolean
+}
+
 export type TurnSummary = {
-  agent: string
   model: string
   duration: string
+  tokensPerSecond?: number
+  completed?: number
+  interrupted?: boolean
 }
 
 export type ScrollbackOptions = {
@@ -377,6 +385,9 @@ export type FooterEvent =
   | {
       type: "turn.duration"
       duration: string
+      tokensPerSecond?: number
+      completed?: number
+      interrupted?: boolean
     }
   | {
       type: "stream.patch"

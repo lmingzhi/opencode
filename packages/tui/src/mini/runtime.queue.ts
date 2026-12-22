@@ -11,7 +11,7 @@
 import { SessionMessage } from "@opencode/schema/session-message"
 import { Locale } from "../util/locale"
 import { isCompactCommand, isExitCommand, isNewCommand } from "./prompt.shared"
-import type { FooterApi, FooterEvent, RunDelivery, RunPrompt } from "./types"
+import type { FooterApi, FooterEvent, RunDelivery, RunPrompt, TurnMetrics } from "./types"
 
 type Trace = {
   write(type: string, data?: unknown): void
@@ -27,7 +27,7 @@ export type QueueInput = {
   onCompact?: () => void | Promise<void>
   admit: (prompt: RunPrompt, delivery: RunDelivery, signal: AbortSignal) => Promise<void>
   settle: () => Promise<void>
-  run: (prompt: RunPrompt, signal: AbortSignal, admitted: () => void) => Promise<void>
+  run: (prompt: RunPrompt, signal: AbortSignal, admitted: () => void) => Promise<TurnMetrics | void>
 }
 
 type State = {
@@ -165,6 +165,7 @@ export async function runPromptQueue(input: QueueInput): Promise<void> {
           const version = admissionVersion
           state.ctrl = ctrl
           state.admission = admission.promise
+          let metrics: TurnMetrics | undefined
 
           try {
             await input.footer.idle()
@@ -179,7 +180,7 @@ export async function runPromptQueue(input: QueueInput): Promise<void> {
             }
 
             const task = input.run(sent, ctrl.signal, admission.resolve).then(
-              () => ({ type: "done" as const }),
+              (metrics) => ({ type: "done" as const, metrics }),
               (error) => ({ type: "error" as const, error }),
             )
 
@@ -191,6 +192,7 @@ export async function runPromptQueue(input: QueueInput): Promise<void> {
             if (next.type === "error") {
               throw next.error
             }
+            metrics = next.metrics ?? undefined
             if (sent.mode !== "shell" && admissionVersion !== version) {
               do {
                 const current = admissionVersion
@@ -213,9 +215,11 @@ export async function runPromptQueue(input: QueueInput): Promise<void> {
                 {
                   type: "turn.duration",
                   duration,
+                  ...metrics,
                 },
                 {
                   duration,
+                  ...metrics,
                 },
               )
             }

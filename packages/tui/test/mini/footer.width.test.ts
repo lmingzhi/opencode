@@ -117,4 +117,33 @@ describe("run footer width", () => {
       footerStatuslinePolicy({ ...screenshot, width: 80, status: { text: "Please confirm\nExit now?" } }).text,
     ).toBe("Please confirm\nExit now?")
   })
+
+  test("location keeps at least 25 title characters and compresses the directory first", () => {
+    const location = {
+      title: "20261105-p3-用户行为分析-周报-超长标题",
+      directory: "/Users/me/work/cloud-iflyplus-main-doc",
+    }
+    const layout = footerStatuslinePolicy({ work: [], location, width: 50 })
+    expect(layout.groups.map((group) => group.id)).toEqual(["location"])
+    expect(layout.text).toBe("20261105-p3-用户行为分析-周报-超长… · cloud-iflyp…")
+  })
+
+  test("location falls back to the directory basename when the session has no title", () => {
+    const layout = footerStatuslinePolicy({
+      work: [],
+      location: { title: undefined, directory: "/Users/me/work/iflyplus" },
+      width: 80,
+    })
+    expect(layout.text).toBe("iflyplus")
+  })
+
+  test("location precedes model and lower-priority groups when space is limited", () => {
+    const layout = footerStatuslinePolicy({
+      ...screenshot,
+      location: { title: "Demo session", directory: "/Users/me/work/iflyplus" },
+      width: 30,
+    })
+    expect(layout.groups[0]?.id).toBe("location")
+    expect(layout.text).toBe("Demo session · iflyplus")
+  })
 })

@@ -163,6 +163,8 @@ async function renderFooter(
     subagents?: FooterSubagentState
     width?: number
     height?: number
+    directory?: string
+    sessionTitle?: () => string | undefined
     state?: Partial<FooterState>
     onCycle?: () => void
     onSubmit?: (prompt: RunPrompt) => boolean | Promise<boolean>
@@ -191,7 +193,8 @@ async function renderFooter(
     return (
       <Keymap.Provider config={config}>
         <RunFooterView
-          directory={() => "/tmp"}
+          directory={() => input.directory ?? "/tmp"}
+          sessionTitle={input.sessionTitle}
           findFiles={async () => []}
           agents={() => input.agents ?? []}
           references={() => []}
@@ -2061,6 +2064,25 @@ test.each(["ctrl+g", "none"])("context actions use only configured bindings (%s)
         : "ctrl+i interrupt · ctrl+g 1 pending · ctrl+j 1 subagent · Build · gpt-5 · ctrl+y menu",
     )
     for (const hidden of ["ctrl+b", "ctrl+x", "ctrl+p", "esc", "↓"]) expect(frame).not.toContain(hidden)
+  } finally {
+    app.cleanup()
+  }
+})
+
+test("mini footer shows session title and directory basename, updating when title changes", async () => {
+  const [title, setTitle] = createSignal<string | undefined>("Demo session")
+  const app = await renderFooter({
+    width: 80,
+    directory: "/Users/me/work/iflyplus",
+    sessionTitle: title,
+  })
+  try {
+    await app.renderOnce()
+    const statusline = footerStatusline(app.renderer.root)
+    expect(app.captureCharFrame().split("\n")[statusline.y].trimEnd()).toContain("Demo session · iflyplus")
+    setTitle("Renamed session")
+    await app.renderOnce()
+    expect(app.captureCharFrame().split("\n")[statusline.y].trimEnd()).toContain("Renamed session · iflyplus")
   } finally {
     app.cleanup()
   }

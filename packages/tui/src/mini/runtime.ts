@@ -1017,7 +1017,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
 
         try {
           const next = await ensureStream()
-          await next.handle.runPromptTurn(
+          const metrics = await next.handle.runPromptTurn(
             {
               agent: state.agent,
               model: state.model,
@@ -1037,8 +1037,10 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
           // Shell and skill turns never send CLI file attachments; keep them
           // pending for the next prompt-shaped turn.
           if (prompt.mode !== "shell" && prompt.command?.source !== "skill") includeFiles = false
+          return metrics
         } catch (error) {
           await renderPromptError(prompt, error, signal)
+          return
         }
       },
     })

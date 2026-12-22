@@ -234,6 +234,30 @@ describe("run runtime queue", () => {
     expect(ui.events.some((event) => event.type === "turn.duration")).toBe(false)
   })
 
+  test("forwards turn metrics on the turn duration event", async () => {
+    const ui = createFooterApiFixture()
+    const completed = new Date(2026, 10, 5, 12, 13, 17).getTime()
+    const task = runPromptQueue({
+      footer: ui.api,
+      run: async () => ({ tokensPerSecond: 40, completed, interrupted: false }),
+    })
+
+    ui.submit("hello")
+    await Bun.sleep(10)
+    ui.api.close()
+    await task
+
+    const event = ui.events.find((event) => event.type === "turn.duration")
+    expect(event).toEqual(
+      expect.objectContaining({
+        type: "turn.duration",
+        tokensPerSecond: 40,
+        completed,
+        interrupted: false,
+      }),
+    )
+  })
+
   test("preserves whitespace for initial input", async () => {
     const ui = createFooterApiFixture()
     const seen: string[] = []

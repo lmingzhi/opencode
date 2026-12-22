@@ -144,11 +144,17 @@ test("turn summary starts at the left edge", async () => {
   const out = await setup()
 
   try {
-    await out.scrollback.writeTurnSummary({ agent: "Build", model: "Little Frank", duration: "2.2s" })
+    const completed = new Date(2026, 10, 5, 12, 13, 17).getTime()
+    await out.scrollback.writeTurnSummary({
+      model: "Little Frank",
+      duration: "2.2s",
+      tokensPerSecond: 40,
+      completed,
+    })
 
     const commits = claim(out.renderer)
     try {
-      expect(renderRows(commits.at(-1)!)[0]).toBe("Build · Little Frank · 2.2s")
+      expect(renderRows(commits.at(-1)!)[0]).toBe("Little Frank · 2.2s · 40.0 tok/s · 2026-11-05T12:13:17")
     } finally {
       destroy(commits)
     }
