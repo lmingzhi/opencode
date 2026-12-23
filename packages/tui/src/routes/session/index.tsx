@@ -125,6 +125,7 @@ import { SessionTurn } from "@opencode/util/session-turn"
 import { TextBoundary } from "@opencode/util/text-boundary"
 import { useSessionTabs, type ScrollAnchor } from "../../context/session-tabs"
 import { createSingleFlight } from "../../util/single-flight"
+import { openSessionScrollback } from "../../util/scrollback-copy"
 import { createDelayedPresence } from "../../util/delayed-presence"
 import { SessionLocationMissing } from "./location-missing"
 import { isRecord } from "../../util/record"
@@ -1533,6 +1534,21 @@ export function Session(props: {
         }
         dialog.clear()
       },
+    },
+    {
+      title: "Open transcript in terminal scrollback (cross-screen copy)",
+      id: "session.scrollback",
+      group: "Session",
+      slash: { name: "scrollback", arguments: true as const },
+      run: () =>
+        openSessionScrollback({
+          sessionData: session(),
+          exportSession: (sessionID) => client.api.experimental.session.export({ sessionID }),
+          formatTranscript: (transcript) => formatSessionTranscript(transcript.info, transcript.messages, true),
+          renderer,
+          toast,
+          dialog,
+        }),
     },
     {
       title: "Export session transcript",
