@@ -130,6 +130,7 @@ const it = testEffect(
   ),
 )
 
+const defaultCreated = new Date(2026, 11, 25, 12, 0, 0).getTime()
 const insertSession = (id: Session.ID, title?: string, created?: number, model?: Model.Ref) =>
   Effect.gen(function* () {
     const { db } = yield* Database.Service
@@ -148,7 +149,7 @@ const insertSession = (id: Session.ID, title?: string, created?: number, model?:
         directory: "/project",
         title,
         model,
-        time_created: created,
+        time_created: created ?? defaultCreated,
         version: "test",
       })
       .onConflictDoNothing()
@@ -232,7 +233,7 @@ it.effect("generates a title from the sole user message and renames the session"
     expect(JSON.stringify(requests[0]?.messages)).toContain("Help me debug the failing build")
     expect(JSON.stringify(requests[0]?.messages)).not.toContain("Current title:")
     const renamed = yield* store.get(sessionID)
-    expect(renamed?.title).toBe("Generated Title")
+    expect(renamed?.title).toBe("20261225-Generated Title")
     expect(renamed?.tokens).toEqual({ input: 10, output: 4, reasoning: 2, cache: { read: 3, write: 2 } })
     expect(renamed?.cost).toBeCloseTo(0.0000233)
   }),
@@ -285,7 +286,7 @@ for (const timing of ["start", "end"] as const)
 
       const store = yield* SessionStore.Service
       expect(requests).toHaveLength(1)
-      expect((yield* store.get(sessionID))?.title).toBe("Read-only performance investigation")
+      expect((yield* store.get(sessionID))?.title).toBe("20261225-Read-only performance investigation")
     }),
   )
 
@@ -341,7 +342,7 @@ it.effect("uses a hook-provided title without a model request", () =>
 
     expect(requests).toHaveLength(0)
     const store = yield* SessionStore.Service
-    expect((yield* store.get(sessionID))?.title).toBe("Plugin Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Plugin Title")
   }),
 )
 
@@ -359,7 +360,7 @@ it.effect("uses a small model from the primary provider", () =>
     expect(requests.map((request) => String(request.model.id))).toEqual(["title-small"])
     expect(selections[1]?.variant).toBe(Model.VariantID.make("none"))
     const store = yield* SessionStore.Service
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -396,7 +397,7 @@ it.effect("falls back to the primary model when the small model fails", () =>
     expect(requests.map((request) => String(request.model.id))).toEqual(["title-small", "title-model"])
     expect(attempted.map((model) => String(model.variant))).toEqual(["low", "high"])
     const store = yield* SessionStore.Service
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -439,7 +440,7 @@ it.effect("uses the primary model at its lowest variant without a small model", 
       "high",
     )
     expect(result.attempted).toEqual(["none"])
-    expect(result.title).toBe("Generated Title")
+    expect(result.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -454,7 +455,7 @@ it.effect("falls back to the selected primary variant when the lowest variant fa
       "high",
     )
     expect(result.attempted).toEqual(["low", "high"])
-    expect(result.title).toBe("Generated Title")
+    expect(result.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -463,7 +464,7 @@ it.effect("uses the selected primary variant when no lower variant exists", () =
     selectedPrimary = primaryInfo(["high", "max"])
     const result = yield* titleAttempts(Session.ID.make("ses_title_primary_selected"), "No lower variant here", "high")
     expect(result.attempted).toEqual(["high"])
-    expect(result.title).toBe("Generated Title")
+    expect(result.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -476,7 +477,7 @@ it.effect("keeps the primary default variant instead of a low variant that may e
       undefined,
     )
     expect(result.attempted).toEqual(["default"])
-    expect(result.title).toBe("Generated Title")
+    expect(result.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -485,7 +486,7 @@ it.effect("uses the primary none variant from its default variant", () =>
     selectedPrimary = primaryInfo(["none", "low", "high"])
     const result = yield* titleAttempts(Session.ID.make("ses_title_primary_none"), "Disable reasoning", undefined)
     expect(result.attempted).toEqual(["none"])
-    expect(result.title).toBe("Generated Title")
+    expect(result.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -504,7 +505,7 @@ it.effect("generates from the first user message after later messages exist", ()
     expect(requests).toHaveLength(1)
     expect(JSON.stringify(requests[0]?.messages)).toContain("First message")
     expect(JSON.stringify(requests[0]?.messages)).not.toContain("Second message")
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -512,8 +513,8 @@ it.effect("retries a legacy persisted fallback title", () =>
   Effect.gen(function* () {
     yield* enableTitleAgent
     const sessionID = Session.ID.make("ses_title_legacy")
-    const created = Date.parse("2026-07-30T18:45:03.662Z")
-    yield* insertSession(sessionID, "New session - 2026-07-30T18:45:03.662Z", created)
+    const created = new Date(2026, 6, 30, 18, 45, 3, 662).getTime()
+    yield* insertSession(sessionID, `New session - ${new Date(created).toISOString()}`, created)
     yield* prompt(sessionID, "Retry the legacy title")
 
     const title = yield* SessionTitle.Service
@@ -521,7 +522,7 @@ it.effect("retries a legacy persisted fallback title", () =>
 
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(1)
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20260730-Generated Title")
   }),
 )
 
@@ -544,6 +545,7 @@ it.effect("generates a title for an explicitly requested child session", () =>
         parent_id: Session.ID.make("ses_title_parent"),
         slug: sessionID,
         directory: "/project",
+        time_created: defaultCreated,
         version: "test",
       })
       .onConflictDoNothing()
@@ -555,7 +557,7 @@ it.effect("generates a title for an explicitly requested child session", () =>
     yield* title.generate(sessionID)
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(1)
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -618,7 +620,7 @@ it.effect("regenerates an existing title using the title agent", () =>
     expect(JSON.stringify(requests[0]?.messages)).toContain("Current title: Original title")
     expect(JSON.stringify(requests[0]?.messages)).toContain("Reply with only a different title.")
     expect(JSON.stringify(requests[0]?.messages)).not.toContain("Private reasoning that should not appear")
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -665,10 +667,7 @@ it.effect("keeps the clipped regeneration context well formed", () =>
   }),
 )
 
-for (const [prefix, stored] of [
-  [95, `${"a".repeat(95)}😀...`],
-  [96, `${"a".repeat(96)}...`],
-] as const)
+for (const prefix of [95, 96] as const)
   it.effect(`clips a long generated title without splitting an emoji after ${prefix} letters`, () =>
     Effect.gen(function* () {
       yield* enableTitleAgent
@@ -685,7 +684,8 @@ for (const [prefix, stored] of [
       yield* title.generate(sessionID)
 
       const store = yield* SessionStore.Service
-      expect((yield* store.get(sessionID))?.title).toBe(stored)
+      // The 9-character date prefix pushes both the emoji and its tail past the 97-unit clip point.
+      expect((yield* store.get(sessionID))?.title).toBe(`20261225-${"a".repeat(88)}...`)
     }),
   )
 
@@ -721,7 +721,7 @@ it.effect("retries after a failed title request", () =>
 
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(2)
-    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
   }),
 )
 
@@ -802,5 +802,94 @@ it.effect("preserves a same-text manual rename completed while regeneration is i
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(1)
     expect((yield* store.get(sessionID))?.title).toBe("Same title")
+  }),
+)
+
+it.effect("prefixes with the session creation date rather than the generation date", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const sessionID = Session.ID.make("ses_title_created_date")
+    const created = new Date(2020, 0, 2, 12, 0, 0).getTime()
+    yield* insertSession(sessionID, undefined, created)
+    yield* prompt(sessionID, "Use the creation date")
+
+    const title = yield* SessionTitle.Service
+    yield* title.generate(sessionID)
+
+    const store = yield* SessionStore.Service
+    expect((yield* store.get(sessionID))?.title).toBe("20200102-Generated Title")
+  }),
+)
+
+for (const hour of [0, 23] as const)
+  it.effect(`keeps the local creation date near the day boundary at ${hour}:00`, () =>
+    Effect.gen(function* () {
+      yield* enableTitleAgent
+      const sessionID = Session.ID.make(`ses_title_boundary_${hour}`)
+      const created = new Date(2026, 11, 25, hour, hour === 0 ? 5 : 55, 0).getTime()
+      yield* insertSession(sessionID, undefined, created)
+      yield* prompt(sessionID, "Use the local date")
+
+      const title = yield* SessionTitle.Service
+      yield* title.generate(sessionID)
+
+      const store = yield* SessionStore.Service
+      expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
+    }),
+  )
+
+it.effect("does not double-prefix a title that already carries the creation date", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    titleStream = () =>
+      Stream.make(
+        StreamEvent.textDelta({ id: "title", text: "20261225-Generated Title\n" }),
+        StreamEvent.finish({ reason: "stop" }),
+      )
+    const sessionID = Session.ID.make("ses_title_dedup_prefix")
+    yield* insertSession(sessionID)
+    yield* prompt(sessionID, "Name this session")
+
+    const title = yield* SessionTitle.Service
+    yield* title.generate(sessionID)
+
+    const store = yield* SessionStore.Service
+    expect((yield* store.get(sessionID))?.title).toBe("20261225-Generated Title")
+  }),
+)
+
+it.effect("keeps the date prefix and a complete emoji when clipping a long title", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    titleStream = () =>
+      Stream.make(
+        StreamEvent.textDelta({ id: "title", text: `${"a".repeat(80)}😀${"b".repeat(20)}` }),
+        StreamEvent.finish({ reason: "stop" }),
+      )
+    const sessionID = Session.ID.make("ses_title_prefix_emoji_clip")
+    yield* insertSession(sessionID)
+    yield* prompt(sessionID, "Name this session")
+
+    const title = yield* SessionTitle.Service
+    yield* title.generate(sessionID)
+
+    const store = yield* SessionStore.Service
+    const stored = (yield* store.get(sessionID))?.title
+    expect(stored).toBe(`20261225-${"a".repeat(80)}😀${"b".repeat(6)}...`)
+    expect(stored?.length).toBe(100)
+    expect(stored?.startsWith("20261225-")).toBeTrue()
+    expect(stored?.isWellFormed()).toBeTrue()
+  }),
+)
+
+it.effect("does not add a date prefix to a manual rename", () =>
+  Effect.gen(function* () {
+    const sessionID = Session.ID.make("ses_title_manual_no_prefix")
+    yield* insertSession(sessionID)
+    const events = yield* Bus.Service
+    yield* events.publish(SessionEvent.Renamed, { sessionID, title: "Manual title" })
+
+    const store = yield* SessionStore.Service
+    expect((yield* store.get(sessionID))?.title).toBe("Manual title")
   }),
 )

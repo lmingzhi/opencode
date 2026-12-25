@@ -31,6 +31,14 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionTitle") {}
 
+const localDate = (created: number) => {
+  const date = new Date(created)
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}`
+}
+const withDatePrefix = (created: number, title: string) => {
+  const prefix = `${localDate(created)}-`
+  return `${prefix}${title.startsWith(prefix) ? title.slice(prefix.length) : title}`
+}
 const truncate = (value: string) =>
   value.length <= MAX_LENGTH ? value : `${TextBoundary.head(value, MAX_LENGTH - 3)}...`
 // Framing the input as text to name keeps models from answering or carrying out the request instead.
@@ -179,15 +187,16 @@ export const layer = Layer.effect(
           ? yield* attempt({ session, agent: selection.agent, text, model: selection.primary })
           : undefined)
       if (!title) return
+      const finalTitle = truncate(withDatePrefix(DateTime.toEpochMillis(session.time.created), title))
       const expectedSequence = (yield* Bus.latestSequence(db, sessionID)) + 1
       const current = yield* store.get(sessionID)
-      if (!current || watch.renamed || current.title !== session.title || current.title === truncate(title)) return
+      if (!current || watch.renamed || current.title !== session.title || current.title === finalTitle) return
       yield* bus
         .publish(
           SessionEvent.Renamed,
           {
             sessionID: session.id,
-            title: truncate(title),
+            title: finalTitle,
           },
           { commit: (sequence) => (sequence === expectedSequence ? Effect.void : Effect.fail(new TitleChanged())) },
         )
